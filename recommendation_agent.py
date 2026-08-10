@@ -1,48 +1,18 @@
 import os
-from langchain_core.tools import tool
+import asyncio
+import argparse
 from langchain_openai import ChatOpenAI
 from deepagents import create_deep_agent
+from langchain_mcp import MCPToolkit
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
-@tool
-def recommend_activity(time: str, location: str) -> str:
-    """Provides an activity recommendation based on the specified time and location.
+async def main():
+    parser = argparse.ArgumentParser(description="Deep Agents Recommendation Agent")
+    parser.add_argument("--time", type=str, default="morning", help="Time of day (e.g. morning, afternoon, evening)")
+    parser.add_argument("--location", type=str, default="San Francisco", help="User's location")
+    args = parser.parse_args()
 
-    Args:
-        time: The time of day, e.g. "morning", "afternoon", "evening", "night".
-        location: The location or setting, e.g. "beach", "city", "mountains", "home".
-    """
-    time = time.lower()
-    location = location.lower()
-
-    if "morning" in time:
-        if "beach" in location:
-            return "Go for a refreshing swim and walk along the shore."
-        elif "mountain" in location:
-            return "Take a sunrise hike."
-        elif "city" in location:
-            return "Grab a coffee at a local cafe and enjoy the morning bustle."
-        else:
-            return "Read a book and have a healthy breakfast."
-    elif "afternoon" in time:
-        if "beach" in location:
-            return "Relax under an umbrella and read a book."
-        elif "mountain" in location:
-            return "Have a picnic with a great view."
-        elif "city" in location:
-            return "Visit a museum or art gallery."
-        else:
-            return "Take a quick nap or do some light exercise."
-    else: # evening/night
-        if "beach" in location:
-            return "Have a bonfire and watch the sunset."
-        elif "mountain" in location:
-            return "Stargaze and enjoy a warm fire."
-        elif "city" in location:
-            return "Go out for a nice dinner and enjoy the nightlife."
-        else:
-            return "Watch a movie and relax."
-
-def main():
     # Fetch API key from environment variable, fallback to a placeholder for testing
     api_key = os.environ.get("OPENROUTER_API_KEY", "sk-or-v1-fake")
 
@@ -53,26 +23,43 @@ def main():
         model="meta-llama/llama-3.1-8b-instruct:free"
     )
 
-    # Create the deep agent with the recommendation tool
-    agent = create_deep_agent(
-        model=llm,
-        tools=[recommend_activity],
-        system_prompt=(
-            "You are a helpful assistant that makes activity recommendations based on time and location. "
-            "Use the provided tool to get a recommendation and then present it nicely to the user."
-        )
+    # Note: Exactly AI MCP doesn't exist out of the box, falling back to Brave Search MCP for demo purposes
+    # as a free online search MCP, although we pass dummy key if not present.
+    server_params = StdioServerParameters(
+        command="npx",
+        args=["-y", "@modelcontextprotocol/server-brave-search"],
+        env={"BRAVE_API_KEY": os.environ.get("BRAVE_API_KEY", "dummy")}
     )
 
-    return agent
+    # Initialize the MCP client
+    async with stdio_client(server_params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+
+            # Wrap session into Langchain toolkit to get tools out of it
+            toolkit = MCPToolkit(session=session)
+            await toolkit.initialize()
+            tools = toolkit.get_tools()
+
+            # Create the deep agent with dynamic MCP tools
+            agent = create_deep_agent(
+                model=llm,
+                tools=tools,
+                system_prompt=(
+                    "You are a helpful assistant that makes activity recommendations based on time and location. "
+                    "Use your tools to search the web for fun activities in the user's location, "
+                    "then present a customized recommendation to the user."
+                )
+            )
+
+            print("Agent successfully created with dynamic MCP tools.")
+
+            try:
+                # Example invocation
+                result = await agent.ainvoke({"messages": [{"role": "user", "content": f"I am in {args.location} and it is {args.time}."}]})
+                print(result["messages"][-1].content)
+            except Exception as e:
+                print(f"Failed to run agent: {e}")
 
 if __name__ == "__main__":
-    try:
-        agent = main()
-        print("Agent successfully created:", agent)
-
-        # Example invocation
-        result = agent.invoke({"messages": [{"role": "user", "content": "I am at the beach and it is morning."}]})
-        print(result["messages"][-1].content)
-
-    except Exception as e:
-        print(f"Failed to create agent: {e}")
+    asyncio.run(main())
