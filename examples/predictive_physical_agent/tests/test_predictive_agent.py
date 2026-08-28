@@ -1,12 +1,15 @@
-"""Unit tests for Physical Phenomenon Prediction and Accuracy Agent."""
+import sys
+from pathlib import Path
 
-import pytest
-from examples.predictive_physical_agent.predictive_physical_agent import (
-    simulate_ac_precooling_physics,
-    simulate_gas_price_physics,
-    predict_physical_phenomenon,
-    simulate_action_and_observe,
+# Ensure workspace root is in sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from examples.predictive_physical_agent.predictive_physical_agent import (  # noqa: E402
     calculate_prediction_accuracy,
+    predict_physical_phenomenon,
+    simulate_ac_precooling_physics,
+    simulate_action_and_observe,
+    simulate_gas_price_physics,
 )
 
 

@@ -10,11 +10,20 @@ from __future__ import annotations
 import argparse
 import asyncio
 import math
+from pathlib import Path
 import random
-from typing import Any, Dict, List, Tuple, Optional
+import sys
+from typing import Any, Dict, List
 
-from deepagents import create_deep_agent
-from langchain_core.tools import tool
+# Ensure deepagents and repo root are accessible
+ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(ROOT_DIR / "libs" / "deepagents") not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR / "libs" / "deepagents"))
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from deepagents import create_deep_agent  # noqa: E402
+from langchain_core.tools import tool  # noqa: E402
 
 # ============================================================================
 # Physical Simulation Models
