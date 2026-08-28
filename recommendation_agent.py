@@ -8,9 +8,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 async def main():
-    parser = argparse.ArgumentParser(description="Deep Agents Recommendation Agent")
-    parser.add_argument("--time", type=str, default="morning", help="Time of day (e.g. morning, afternoon, evening)")
-    parser.add_argument("--location", type=str, default="San Francisco", help="User's location")
+    parser = argparse.ArgumentParser(description="Deep Agents Predictive Agent")
+    parser.add_argument("--location", type=str, default="Phoenix, Arizona", help="User's location")
     args = parser.parse_args()
 
     # Fetch API key from environment variable, fallback to a placeholder for testing
@@ -23,8 +22,7 @@ async def main():
         model="meta-llama/llama-3.1-8b-instruct:free"
     )
 
-    # Note: Exactly AI MCP doesn't exist out of the box, falling back to Brave Search MCP for demo purposes
-    # as a free online search MCP, although we pass dummy key if not present.
+    # We use the Brave Search MCP server for online data retrieval (e.g., weather forecasts, gas prices)
     server_params = StdioServerParameters(
         command="npx",
         args=["-y", "@modelcontextprotocol/server-brave-search"],
@@ -46,18 +44,38 @@ async def main():
                 model=llm,
                 tools=tools,
                 system_prompt=(
-                    "You are a helpful assistant that makes activity recommendations based on time and location. "
-                    "Use your tools to search the web for fun activities in the user's location, "
-                    "then present a customized recommendation to the user."
+                    "You are a helpful predictive assistant that analyzes physical phenomena or market trends. "
+                    "Use your search tools to find weather forecasts, gas prices, or other relevant data for the user's location. "
+                    "Make a prediction (e.g., peak temperature for AC precooling, or gas price trends) and provide a recommendation. "
+                    "Then, when asked, use your tools again to observe the current actual conditions and evaluate the accuracy of your prediction."
                 )
             )
 
             print("Agent successfully created with dynamic MCP tools.")
 
             try:
-                # Example invocation
-                result = await agent.ainvoke({"messages": [{"role": "user", "content": f"I am in {args.location} and it is {args.time}."}]})
-                print(result["messages"][-1].content)
+                # Phase 1: Prediction
+                print("\n--- Phase 1: Prediction ---")
+                prediction_prompt = f"I am in {args.location}. Based on today's weather forecast, should I precool my house right now? Predict the peak temperature."
+                print(f"User: {prediction_prompt}")
+
+                result = await agent.ainvoke({"messages": [{"role": "user", "content": prediction_prompt}]})
+                prediction_response = result["messages"][-1].content
+                print(f"\nAgent: {prediction_response}")
+
+                # Phase 2: Observation
+                print("\n--- Phase 2: Observation ---")
+                observation_prompt = "Now, observe the current actual temperature and compare it against your earlier forecast. Is your prediction on track?"
+                print(f"User: {observation_prompt}")
+
+                # Pass the previous messages to maintain context
+                messages = result["messages"]
+                messages.append({"role": "user", "content": observation_prompt})
+
+                result2 = await agent.ainvoke({"messages": messages})
+                observation_response = result2["messages"][-1].content
+                print(f"\nAgent: {observation_response}")
+
             except Exception as e:
                 print(f"Failed to run agent: {e}")
 
